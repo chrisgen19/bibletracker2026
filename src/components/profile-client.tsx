@@ -378,6 +378,7 @@ export function ProfileClient({ initialProfile }: ProfileClientProps) {
                       onChange={handleProfileChange}
                       className="w-full px-4 py-3 rounded-xl border border-stone-200 bg-stone-50 text-stone-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
                     >
+                      <option value="" disabled>Select gender</option>
                       <option value="MALE">Male</option>
                       <option value="FEMALE">Female</option>
                       <option value="OTHER">Other</option>
@@ -522,7 +523,7 @@ export function ProfileClient({ initialProfile }: ProfileClientProps) {
                   <div className="space-y-4">
                     <div className="bg-stone-50 border border-stone-200 rounded-2xl p-6 text-center">
                       <div className="flex justify-center mb-3">
-                        <svg width="24" height="24" viewBox="0 0 24 24" className="text-stone-400">
+                        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" className="text-stone-400">
                           <path
                             d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"
                             fill="#4285F4"

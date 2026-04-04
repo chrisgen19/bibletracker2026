@@ -34,15 +34,16 @@ export async function getProfile() {
 
   if (!user) throw new Error("User not found");
 
+  const { password, ...rest } = user;
+
   return {
-    ...user,
-    password: undefined,
-    hasPassword: !!user.password,
+    ...rest,
+    hasPassword: !!password,
     birthday: user.birthday ? user.birthday.toISOString().split("T")[0] : "",
     username: user.username ?? "",
     phoneNumber: user.phoneNumber ?? "",
     country: user.country ?? "",
-    gender: user.gender ?? ("" as const),
+    gender: user.gender ?? "",
     createdAt: user.createdAt.toISOString(),
     isProfilePublic: user.isProfilePublic,
     calendarDisplayMode: user.calendarDisplayMode,
