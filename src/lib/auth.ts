@@ -80,6 +80,19 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   ],
   callbacks: {
     ...authConfig.callbacks,
+    async jwt({ token, user, trigger, session }) {
+      const result = await authConfig.callbacks.jwt({ token, user, trigger, session } as Parameters<typeof authConfig.callbacks.jwt>[0]);
+      if (user && !result.name && user.id) {
+        const dbUser = await prisma.user.findUnique({
+          where: { id: user.id },
+          select: { firstName: true, lastName: true },
+        });
+        if (dbUser) {
+          result.name = `${dbUser.firstName} ${dbUser.lastName}`.trim();
+        }
+      }
+      return result;
+    },
     async signIn({ user, account, profile }) {
       if (account?.provider === "google") {
         // Reject if Google says the email is not verified
