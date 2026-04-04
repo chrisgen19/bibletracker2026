@@ -238,7 +238,7 @@ export function Navbar({ stats, unreadCount }: NavbarProps) {
                     <span>Profile</span>
                   </span>
                   <span className="text-xs text-stone-400 truncate max-w-[8rem]">
-                    {session.user.name ?? "Open"}
+                    {session.user.name ?? "Profile"}
                   </span>
                 </Link>
                 <button
