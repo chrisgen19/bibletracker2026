@@ -113,7 +113,7 @@ export function Navbar({ stats, unreadCount }: NavbarProps) {
                 className="flex items-center gap-2 text-sm font-medium text-stone-600 bg-white px-3 py-1.5 rounded-full shadow-sm border border-stone-100 hover:bg-stone-50 transition-colors"
               >
                 <UserCircle size={16} className="text-stone-500" />
-                <span>{session.user.name}</span>
+                <span>{session.user.name ?? "Profile"}</span>
               </Link>
               <button
                 onClick={() => signOut({ callbackUrl: "/" })}
