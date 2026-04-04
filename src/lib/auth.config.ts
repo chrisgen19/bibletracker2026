@@ -1,4 +1,5 @@
 import type { NextAuthConfig } from "next-auth";
+import { prisma } from "@/lib/db";
 
 export const authConfig = {
   trustHost: true,
@@ -16,6 +17,16 @@ export const authConfig = {
       if (user) {
         token.id = user.id;
         token.emailVerified = user.emailVerified ?? null;
+
+        if (!token.name && user.id) {
+          const dbUser = await prisma.user.findUnique({
+            where: { id: user.id },
+            select: { firstName: true, lastName: true },
+          });
+          if (dbUser) {
+            token.name = `${dbUser.firstName} ${dbUser.lastName}`.trim();
+          }
+        }
       }
       if (trigger === "update" && session?.name) {
         token.name = session.name;
