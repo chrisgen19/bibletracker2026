@@ -28,8 +28,18 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
+// AUTH_URL is a runtime variable and no longer reaches the Docker build stage, so the
+// production domain is committed here. AUTH_URL still wins when it is set.
+const SITE_URL =
+  // `||`, not `??`: a Coolify variable left blank is an empty string, and new URL("")
+  // throws, which would break every page rather than fall back.
+  process.env.AUTH_URL ||
+  (process.env.NODE_ENV === "production"
+    ? "https://bible.cgdev.site"
+    : "http://localhost:3000");
+
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.AUTH_URL ?? "http://localhost:3000"),
+  metadataBase: new URL(SITE_URL),
   title: {
     default: SITE_TITLE,
     template: "%s | Sola Scriptura",

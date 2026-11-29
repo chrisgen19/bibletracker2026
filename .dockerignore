@@ -1,0 +1,28 @@
+**/node_modules
+.next
+.git
+.gitignore
+.githooks
+
+# Never ship or leak local environment files. The build stage receives DATABASE_URL as a
+# build argument and nothing else; every other secret is a runtime variable.
+.env
+.env.*
+!.env.example
+
+.vscode
+.idea
+
+# The Prisma client is generated inside the image by postinstall, so a locally generated
+# copy must not be copied over it.
+src/generated
+
+*.md
+!README.md
+
+# Repo-local data dumps, not needed by the build.
+bible_readings.sql
+old-db-scriptures.txt
+
+.superpowers
+*.tsbuildinfo

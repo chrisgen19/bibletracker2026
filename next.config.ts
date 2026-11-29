@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Emits .next/standalone/server.js, which is all the runtime image carries.
+  output: "standalone",
   reactStrictMode: false,
   turbopack: {
     root: __dirname,

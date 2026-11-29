@@ -14,6 +14,12 @@ export const env = createEnv({
     AUTH_URL: z.string().url().optional(),
   },
   client: {},
+  // Set only in the Dockerfile's build stage: `next build` imports this module but the
+  // build image holds no auth or email secrets. Never set at runtime, so a container
+  // started without AUTH_SECRET still fails loudly on boot.
+  // Exactly "1", not any non-empty string: SKIP_ENV_VALIDATION=false or =0 would
+  // otherwise skip validation and defeat the startup check in src/instrumentation.ts.
+  skipValidation: process.env.SKIP_ENV_VALIDATION === "1",
   runtimeEnv: {
     DATABASE_URL: process.env.DATABASE_URL,
     NODE_ENV: process.env.NODE_ENV,
