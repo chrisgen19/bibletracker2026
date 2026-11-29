@@ -230,6 +230,26 @@ prisma/
 | `bunx prisma studio` | Open Prisma database GUI |
 | `bunx prisma generate` | Regenerate Prisma client |
 
+## Deployment
+
+Production builds from the repo's `Dockerfile` on Coolify (Build Pack: **Dockerfile**).
+Migrations run inside the image build, before `next build`, so a failed migration fails the
+build and the previous container keeps serving. Two things about that are easy to break:
+
+- **`include_network_hosts_in_build` must stay on** for this application in Coolify, and the
+  app must not move to a dedicated build server. The database is reachable from the build
+  only because Coolify builds with `--network host` plus a generated `--add-host` entry for
+  every container on its network. Without them, `prisma migrate deploy` cannot resolve the
+  host in `DATABASE_URL` and every deploy fails at that step.
+- **Rolling back to an older image does not roll back the database.** Migrations have already
+  run by the time an image exists, so an older image runs older code against the newer
+  schema. A rollback across a schema change needs a matching database restore.
+
+The Dockerfile declares exactly two build arguments, `DATABASE_URL` and
+`COOLIFY_BUILD_SECRETS_HASH`. Adding a third re-introduces the secret leak this setup
+removed; the comment block at the top of the file explains why. "Inject Build Args to
+Dockerfile" must stay off.
+
 ## Features
 
 ### Reading & Reflections
