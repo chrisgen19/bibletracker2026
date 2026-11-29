@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "build:deploy": "prisma migrate deploy && next build",
+    "build:deploy": "next build && prisma migrate deploy",
     "start": "next start",
     "migrate:deploy": "prisma migrate deploy",
     "db:seed": "bun prisma/seed.ts",

@@ -4,7 +4,7 @@
 
 **Goal:** Move bibletracker2026 from the Nixpacks build pack to a multi-stage standalone Dockerfile that runs Prisma migrations inside the build, so no application secret reaches the shipped image and a failed migration stops the deploy.
 
-**Architecture:** Three stages. `deps` installs with Bun from the lockfile; `build` declares exactly two `ARG`s and runs `prisma migrate deploy && next build`; `runtime` is `node:24-bookworm-slim` carrying only `.next/standalone`, `.next/static` and `public`. Coolify's build pack switches to Dockerfile by hand before the PR merges.
+**Architecture:** Three stages. `deps` installs with Bun from the lockfile; `build` declares exactly two `ARG`s and runs `next build && prisma migrate deploy`; `runtime` is `node:24-bookworm-slim` carrying only `.next/standalone`, `.next/static` and `public`. Coolify's build pack switches to Dockerfile by hand before the PR merges.
 
 **Tech Stack:** Next.js 16.2.12, React 19.2.3, Prisma 7.3 with `@prisma/adapter-pg`, Bun 1.2.22, PostgreSQL 17, Docker/BuildKit, Coolify 4.7.10.
 
@@ -84,7 +84,7 @@ and use `new URL(SITE_URL)` for `metadataBase`. `AUTH_URL` stays an override so 
 
 - [ ] **Step 6: Rewrite the `package.json` scripts**
 
-- add `"build:deploy": "prisma migrate deploy && next build"`
+- add `"build:deploy": "next build && prisma migrate deploy"`
 - change `"start"` to `"next start"`
 - remove `"db:migrate:safe"`
 

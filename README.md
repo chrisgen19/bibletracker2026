@@ -232,8 +232,9 @@ prisma/
 ## Deployment
 
 Production builds from the repo's `Dockerfile` on Coolify (Build Pack: **Dockerfile**).
-Migrations run inside the image build, before `next build`, so a failed migration fails the
-build and the previous container keeps serving. Two things about that are easy to break:
+Migrations run inside the image build, after `next build`, so a failed migration fails the
+build and the previous container keeps serving. Building first is deliberate: with the
+migration first, a build failure would leave production migrated with no image to deploy. Two things about that are easy to break:
 
 - **`include_network_hosts_in_build` must stay on** for this application in Coolify, and the
   app must not move to a dedicated build server. The database is reachable from the build

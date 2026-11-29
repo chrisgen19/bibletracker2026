@@ -114,7 +114,14 @@ pre-deployment command aborts the deploy or merely logs was never verified. The 
 requirement would have rested on an unverified mechanism.
 
 **Chosen: migrations in the build stage.** `prisma migrate deploy` runs inside the image
-build, immediately before `next build`. A migration failure fails `docker build`, Coolify
+build, immediately after `next build`.
+
+**Correction, 2026-11-29, from the pull request review.** This design originally put the
+migration *before* `next build`. A Codex review pointed out that a `next build` failure then
+leaves production migrated with no image to deploy - old code against a new schema, this
+design's own anti-goal. The order is reversed. `next build` does not read the database
+(verified: it completes against an unreachable `DATABASE_URL`), so nothing is lost. **This
+applies to budget-tracker too**, which still migrates first. A migration failure fails `docker build`, Coolify
 marks the deploy failed, and no new container is created. The mechanism is already proven
 on this host by budget-tracker, and the runtime image stays minimal.
 
@@ -195,7 +202,7 @@ weakening of the guarantee and is noted in Risks.
   as an override when set. My call, and the alternative was a third `ARG AUTH_URL`; keeping
   the ARG list at two is worth more than the indirection, since the domain is fixed.
 - `package.json`:
-  - add `"build:deploy": "prisma migrate deploy && next build"`;
+  - add `"build:deploy": "next build && prisma migrate deploy"`;
   - change `"start"` to `"next start"`;
   - remove `"db:migrate:safe"`.
 - Delete `scripts/db-migrate-safe.sh`. Evidence is in Constraints: its `UPDATE` has matched

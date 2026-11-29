@@ -19,7 +19,8 @@
 #
 # Migrations run in the build, not at container start. A failed migration therefore fails
 # `docker build`, Coolify marks the deploy failed, and the previous container keeps serving.
-# Nothing half-migrated ever goes live.
+# Nothing half-migrated ever goes live, and because the build runs first, a compile error
+# cannot migrate the database either.
 #
 # The build reaches the database only because Coolify builds with `--network host` plus a
 # generated `--add-host <container>:<ip>` for every container on its network. The per-app
@@ -44,7 +45,13 @@ COPY package.json bun.lock prisma.config.ts ./
 COPY prisma/schema.prisma ./prisma/schema.prisma
 RUN bun install --frozen-lockfile
 
-# Build: migrates, then runs next build, both inside build:deploy.
+# Build: runs next build, THEN migrates, both inside build:deploy.
+#
+# That order matters. With migrations first, a next build failure left production migrated
+# with no image to deploy - old code against a new schema, the state this design exists to
+# prevent. Building first means a build failure cannot touch the database. next build does
+# not read the database (verified: it completes against an unreachable DATABASE_URL), so
+# nothing is lost by deferring the migration.
 FROM deps AS build
 ARG DATABASE_URL
 # Part of the cache key of the RUN below, so changing any Coolify variable and redeploying
