@@ -1,0 +1,93 @@
+name: Docker build
+
+# Builds the production image the way Coolify does, against a throwaway Postgres, so a
+# broken Dockerfile or a broken migration is caught before a deploy rather than during one.
+# Deliberately not a required check: it only runs when the build inputs change.
+#
+# Its own workflow rather than a job in ci.yml: GitHub applies `paths` per workflow, and
+# per-job filtering would mean adding a third-party action.
+
+on:
+  push:
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "package.json"
+      - "bun.lock"
+      - "prisma/**"
+      - "prisma.config.ts"
+      - "next.config.ts"
+      - ".github/workflows/docker-build.yml"
+  pull_request:
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "package.json"
+      - "bun.lock"
+      - "prisma/**"
+      - "prisma.config.ts"
+      - "next.config.ts"
+      - ".github/workflows/docker-build.yml"
+
+jobs:
+  docker-build:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Guard the two-ARG rule
+        # Coolify passes --build-arg for every build-time variable it holds, so an ARG whose
+        # name matches one receives the real secret and records it in the image history.
+        # Only these two may ever appear. See the comment block in the Dockerfile.
+        run: |
+          set -eu
+          unexpected=$(grep -E '^\s*ARG ' Dockerfile \
+            | sed -E 's/^\s*ARG +([A-Za-z_][A-Za-z0-9_]*).*/\1/' \
+            | grep -vxE 'DATABASE_URL|COOLIFY_BUILD_SECRETS_HASH' || true)
+          if [ -n "$unexpected" ]; then
+            echo "Dockerfile declares an ARG outside the allowed set:"
+            echo "$unexpected"
+            exit 1
+          fi
+          echo "ARG set is DATABASE_URL and COOLIFY_BUILD_SECRETS_HASH only."
+
+      - name: Create the database
+        env:
+          PGPASSWORD: ci
+        run: psql -h 127.0.0.1 -U postgres -c 'CREATE DATABASE bibletracker2026;'
+
+      - name: Build the image
+        # --network host so the build reaches the service container, the same way Coolify's
+        # build reaches the application's Postgres.
+        run: |
+          docker build --network host \
+            --build-arg DATABASE_URL=postgresql://postgres:ci@127.0.0.1:5432/bibletracker2026 \
+            --build-arg COOLIFY_BUILD_SECRETS_HASH=ci-${{ github.sha }} \
+            -t bibletracker2026:ci .
+
+      - name: Confirm no secret name reached the image
+        run: |
+          set -eu
+          docker history --no-trunc bibletracker2026:ci > history.txt
+          status=0
+          for name in AUTH_SECRET AUTH_GOOGLE_ID AUTH_GOOGLE_SECRET RESEND_API_KEY AUTH_URL DATABASE_URL SKIP_ENV_VALIDATION; do
+            count=$(grep -c "$name" history.txt || true)
+            echo "$name: $count"
+            if [ "$count" != "0" ]; then status=1; fi
+          done
+          exit $status
