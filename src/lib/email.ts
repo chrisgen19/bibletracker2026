@@ -2,7 +2,20 @@ import { headers } from "next/headers";
 import { Resend } from "resend";
 import { env } from "@/env";
 
-const resend = new Resend(env.RESEND_API_KEY);
+let resendClient: Resend | null = null;
+
+/**
+ * Lazily constructs the Resend client, memoised for the life of the process.
+ *
+ * `new Resend(undefined)` throws, and `next build` imports this module while collecting
+ * page data, so constructing at module scope made the build require RESEND_API_KEY. The
+ * Dockerfile's build stage deliberately has no secrets. Memoised rather than per-call: a
+ * fresh client on every send would drop connection reuse in production.
+ */
+function getResend(): Resend {
+  resendClient ??= new Resend(env.RESEND_API_KEY);
+  return resendClient;
+}
 
 const FROM_EMAIL = "Sola Scriptura <noreply@support.cgdiomampo.dev>";
 
@@ -18,7 +31,7 @@ export const sendVerificationEmail = async (email: string, token: string) => {
   const baseUrl = await getBaseUrl();
   const verifyUrl = `${baseUrl}/verify-email?token=${token}&email=${encodeURIComponent(email)}`;
 
-  await resend.emails.send({
+  await getResend().emails.send({
     from: FROM_EMAIL,
     to: email,
     subject: "Verify your email — Sola Scriptura",
@@ -43,7 +56,7 @@ export const sendPasswordResetEmail = async (email: string, token: string) => {
   const baseUrl = await getBaseUrl();
   const resetUrl = `${baseUrl}/reset-password?token=${token}&email=${encodeURIComponent(email)}`;
 
-  await resend.emails.send({
+  await getResend().emails.send({
     from: FROM_EMAIL,
     to: email,
     subject: "Reset your password — Sola Scriptura",
