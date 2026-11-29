@@ -139,10 +139,13 @@ jobs:
         run: |
           set -eu
           status=0
+          # BuildKit writes its progress, and the failing step's output, to stderr, so both
+          # streams are captured here. Without that the log is empty and the P1001 check
+          # below fails even when the build failed for exactly the right reason.
           docker build --no-cache --network host \
             --build-arg DATABASE_URL=postgresql://postgres:ci@127.0.0.1:5599/bibletracker2026 \
             --build-arg COOLIFY_BUILD_SECRETS_HASH=ci-fail-check \
-            -t bibletracker2026:ci-should-not-exist . > fail-check.log || status=$?
+            -t bibletracker2026:ci-should-not-exist . > fail-check.log 2>&1 || status=$?
           if [ "$status" = "0" ]; then
             echo "The build succeeded against an unreachable database. Migrations are not gating it."
             exit 1
