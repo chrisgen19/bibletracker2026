@@ -55,12 +55,27 @@ ARG COOLIFY_BUILD_SECRETS_HASH
 # The build image holds none of them, by design. Set here only: the runtime stage below must
 # never carry this, or a container missing AUTH_SECRET would boot instead of failing loudly.
 ENV SKIP_ENV_VALIDATION=1
+# src/app/layout.tsx picks the production domain for metadataBase off NODE_ENV. next build
+# defaults it internally, but relying on that default would mean the committed domain is
+# chosen by something this file does not state.
+ENV NODE_ENV=production
 COPY . .
 RUN bun run build:deploy
 
 # Runtime: the standalone server and nothing else. No Bun, no Prisma CLI, no migrations.
-# curl and wget are deliberately absent: nothing here uses Coolify Scheduled Tasks.
+#
+# curl and wget ARE required, despite nothing here using Coolify Scheduled Tasks. Coolify
+# injects its HTTP health check into the container as
+#   ["CMD-SHELL","curl -s -X 'GET' -f '<path>' > /dev/null || wget -q -O- '<path>' ... || exit 1"]
+# and adds those two packages automatically only for Nixpacks builds, not Dockerfile builds.
+# node:24-bookworm-slim installs curl and wget to fetch Node and then purges them. Without
+# them every deploy fails its health check AFTER migrations have already run against
+# production - a migrated database with un-migrated code live, which is the exact state this
+# whole design exists to prevent.
 FROM node:24-bookworm-slim AS runtime
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends curl wget \
+  && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     HOSTNAME=0.0.0.0 \

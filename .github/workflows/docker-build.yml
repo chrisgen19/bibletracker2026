@@ -56,8 +56,8 @@ jobs:
         # Only these two may ever appear. See the comment block in the Dockerfile.
         run: |
           set -eu
-          unexpected=$(grep -E '^\s*ARG ' Dockerfile \
-            | sed -E 's/^\s*ARG +([A-Za-z_][A-Za-z0-9_]*).*/\1/' \
+          unexpected=$(grep -iE '^[[:space:]]*ARG[[:space:]]' Dockerfile \
+            | sed -E 's/^[[:space:]]*[Aa][Rr][Gg][[:space:]]+([A-Za-z_][A-Za-z0-9_]*).*/\1/' \
             | grep -vxE 'DATABASE_URL|COOLIFY_BUILD_SECRETS_HASH' || true)
           if [ -n "$unexpected" ]; then
             echo "Dockerfile declares an ARG outside the allowed set:"
@@ -84,10 +84,45 @@ jobs:
         run: |
           set -eu
           docker history --no-trunc bibletracker2026:ci > history.txt
+          docker image inspect bibletracker2026:ci --format '{{json .Config.Env}}' > config-env.txt
+          cat config-env.txt
           status=0
           for name in AUTH_SECRET AUTH_GOOGLE_ID AUTH_GOOGLE_SECRET RESEND_API_KEY AUTH_URL DATABASE_URL SKIP_ENV_VALIDATION; do
-            count=$(grep -c "$name" history.txt || true)
-            echo "$name: $count"
-            if [ "$count" != "0" ]; then status=1; fi
+            h=$(grep -c "$name" history.txt || true)
+            c=$(grep -c "$name" config-env.txt || true)
+            echo "$name: history=$h config_env=$c"
+            if [ "$h" != "0" ] || [ "$c" != "0" ]; then status=1; fi
           done
           exit $status
+
+      - name: Confirm the health check tooling is present
+        # Coolify injects ["CMD-SHELL","curl ... || wget ... || exit 1"] into the container
+        # and does not add these packages for Dockerfile builds. Without them a deploy fails
+        # its health check after migrations have already run.
+        run: |
+          docker run --rm --entrypoint sh bibletracker2026:ci -c 'command -v curl && command -v wget'
+
+      - name: Confirm a container without AUTH_SECRET exits non-zero
+        run: |
+          set -eu
+          if docker run --rm --network host \
+            -e DATABASE_URL=postgresql://postgres:ci@127.0.0.1:5432/bibletracker2026 \
+            bibletracker2026:ci; then
+            echo "A container missing AUTH_SECRET started successfully. It must not."
+            exit 1
+          fi
+          echo "Container exited non-zero without AUTH_SECRET, as required."
+
+      - name: Confirm an unreachable database fails the build
+        # The fail-fast guarantee: migrations run inside the build, so a migration that
+        # cannot run must abort docker build rather than ship an un-migrated image.
+        run: |
+          set -eu
+          if docker build --no-cache --network host \
+            --build-arg DATABASE_URL=postgresql://postgres:ci@127.0.0.1:5599/bibletracker2026 \
+            --build-arg COOLIFY_BUILD_SECRETS_HASH=ci-fail-check \
+            -t bibletracker2026:ci-should-not-exist . ; then
+            echo "The build succeeded against an unreachable database. Migrations are not gating it."
+            exit 1
+          fi
+          echo "Build failed at migrate deploy, as required."

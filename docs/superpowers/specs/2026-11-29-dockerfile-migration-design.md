@@ -150,8 +150,20 @@ standalone surprises.
 Base images are Debian slim, not Alpine, matching budget-tracker's reasoning about glibc
 and OpenSSL. Whether the runtime stage still needs `openssl` installed is left to the
 builder to determine: Prisma 7 with `@prisma/adapter-pg` may ship no native query engine,
-in which case only the build stage needs it. Verify rather than assume; `curl` and `wget`
-are not needed here, since nothing on this app uses Coolify Scheduled Tasks.
+in which case only the build stage needs it. Verify rather than assume.
+
+**Correction, 2026-11-29, found during implementation review.** This design originally said
+`curl` and `wget` were not needed, since nothing on this app uses Coolify Scheduled Tasks.
+That is wrong, and it conflated Scheduled Tasks with the health check. Coolify injects its
+HTTP health check into the container as
+`["CMD-SHELL","curl ... || wget ... || exit 1"]` - confirmed by inspecting both the running
+bibletracker2026 and budget-tracker containers - and adds those packages automatically only
+for Nixpacks builds, not Dockerfile builds. `node:24-bookworm-slim` purges both after
+installing Node. Without them the build succeeds, the migrations commit against production,
+and the new container then fails its health check: a migrated database with un-migrated code
+live, which is this design's own anti-goal. The runtime stage installs `curl` and `wget`,
+matching budget-tracker. **This correction applies to access-group-staff too**, which the
+Follow-ups below schedule for the same treatment.
 
 ### The two ARGs, and only these two
 

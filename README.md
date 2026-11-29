@@ -245,6 +245,13 @@ build and the previous container keeps serving. Two things about that are easy t
   run by the time an image exists, so an older image runs older code against the newer
   schema. A rollback across a schema change needs a matching database restore.
 
+- **After restoring the database from a backup, force a rebuild.** A redeploy of the same
+  commit with no Coolify variable changed serves the `build:deploy` layer from cache and so
+  skips `prisma migrate deploy`. Normally that is harmless, since the same commit means the
+  same already-applied migration set - but a database restored from a backup predating the
+  last deploy comes back un-migrated, and the redeploy reports success. Use Coolify's force
+  rebuild, or change any build-time variable, to bust the cache.
+
 The Dockerfile declares exactly two build arguments, `DATABASE_URL` and
 `COOLIFY_BUILD_SECRETS_HASH`. Adding a third re-introduces the secret leak this setup
 removed; the comment block at the top of the file explains why. "Inject Build Args to
