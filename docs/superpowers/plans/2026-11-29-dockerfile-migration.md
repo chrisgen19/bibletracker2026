@@ -17,7 +17,11 @@
 - Bun pinned to `1.2.22`, matching `.github/workflows/ci.yml`. Do not raise it to the local 1.3.5 in this change.
 - App listens on port 3000. Health check path `/api/health`.
 - `SKIP_ENV_VALIDATION=1` is set in the `build` stage only, never in `runtime`.
-- `curl` and `wget` are not installed: nothing here uses Coolify Scheduled Tasks.
+- `curl` and `wget` ARE installed in the runtime stage. **This corrects the original plan**,
+  which said they were unnecessary because nothing uses Coolify Scheduled Tasks: Coolify
+  injects its health check as `["CMD-SHELL","curl ... || wget ... || exit 1"]` and adds those
+  packages only for Nixpacks builds. Removing them makes every deploy fail its health check
+  after migrations have already run. See the spec's dated correction.
 - **This repo has no test runner.** There is no Vitest/Jest/Bun-test setup and this change does not add one. "Write the failing test" is therefore replaced throughout by an executable check - `bun run lint`, `bun run typecheck`, a real `docker build`, or a probe against a running container - stated as a command plus the output that means it passed. Each task still runs its check before the implementation and after it.
 - Commits follow Conventional Commits. Work on `feature/dockerfile-build`, branched from `main`. Never commit to `main`.
 - Never add stderr redirection to a command, and never pipe build, install or migration output into `head`, `tail` or `grep`.
@@ -241,7 +245,9 @@ git commit -m "build(deploy): build production from a multi-stage Dockerfile"
 ### Task 3: CI image build
 
 **Files:**
-- Modify: `.github/workflows/ci.yml`
+- Create: `.github/workflows/docker-build.yml` (**corrects the original plan**, which said
+  to add a job to `ci.yml`: GitHub applies `paths` filters per workflow, not per job, so a
+  path-filtered job there would need a third-party action)
 
 **Interfaces:**
 - Consumes: the `Dockerfile` and `.dockerignore` from Task 2.
@@ -256,7 +262,7 @@ Expected: the existing `lint-and-typecheck` job passing. Push first if no run ex
 
 - [ ] **Step 2: Add a `docker-build` job**
 
-In the same `ci.yml`, a second job that runs only when `Dockerfile`, `.dockerignore`, `package.json`, `bun.lock`, `prisma/**` or `next.config.ts` change. It uses a `postgres:17-alpine` service container, creates the `bibletracker2026` database, and builds with both build args, the `DATABASE_URL` pointing at the service. Do not add it to branch protection: it is not a required check.
+In its own `docker-build.yml`, a job that runs only when `Dockerfile`, `.dockerignore`, `package.json`, `bun.lock`, `prisma/**` or `next.config.ts` change. It uses a `postgres:17-alpine` service container, creates the `bibletracker2026` database, and builds with both build args, the `DATABASE_URL` pointing at the service. Do not add it to branch protection: it is not a required check.
 
 - [ ] **Step 3: Commit and push**
 

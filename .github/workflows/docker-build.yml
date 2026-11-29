@@ -17,6 +17,8 @@ on:
       - "prisma/**"
       - "prisma.config.ts"
       - "next.config.ts"
+      - "src/**"
+      - "public/**"
       - ".github/workflows/docker-build.yml"
   pull_request:
     paths:
@@ -27,6 +29,8 @@ on:
       - "prisma/**"
       - "prisma.config.ts"
       - "next.config.ts"
+      - "src/**"
+      - "public/**"
       - ".github/workflows/docker-build.yml"
 
 jobs:
@@ -56,8 +60,15 @@ jobs:
         # Only these two may ever appear. See the comment block in the Dockerfile.
         run: |
           set -eu
-          unexpected=$(grep -iE '^[[:space:]]*ARG[[:space:]]' Dockerfile \
-            | sed -E 's/^[[:space:]]*[Aa][Rr][Gg][[:space:]]+([A-Za-z_][A-Za-z0-9_]*).*/\1/' \
+          # Every name, not just the first: `ARG DATABASE_URL AUTH_SECRET` is valid and
+          # builds fine, so reading one name per line would let a third ARG through. Line
+          # continuations are joined first, defaults (NAME=value) are stripped to the name.
+          unexpected=$(sed -e ':a' -e '/\\$/N; s/\\\n/ /; ta' Dockerfile \
+            | grep -iE '^[[:space:]]*ARG[[:space:]]' \
+            | sed -E 's/^[[:space:]]*[Aa][Rr][Gg][[:space:]]+//' \
+            | tr -s '[:space:]' '\n' \
+            | sed -E 's/=.*$//' \
+            | grep -v '^$' \
             | grep -vxE 'DATABASE_URL|COOLIFY_BUILD_SECRETS_HASH' || true)
           if [ -n "$unexpected" ]; then
             echo "Dockerfile declares an ARG outside the allowed set:"
@@ -103,26 +114,44 @@ jobs:
           docker run --rm --entrypoint sh bibletracker2026:ci -c 'command -v curl && command -v wget'
 
       - name: Confirm a container without AUTH_SECRET exits non-zero
+        # Bounded: if a regression lets the app serve without AUTH_SECRET the container
+        # never returns, and an unbounded `docker run` would hang the job until GitHub's
+        # 6-hour limit instead of failing here. A timeout is a failure, not a pass.
         run: |
           set -eu
-          if docker run --rm --network host \
+          status=0
+          timeout 90 docker run --rm --network host \
             -e DATABASE_URL=postgresql://postgres:ci@127.0.0.1:5432/bibletracker2026 \
-            bibletracker2026:ci; then
+            bibletracker2026:ci || status=$?
+          if [ "$status" = "0" ]; then
             echo "A container missing AUTH_SECRET started successfully. It must not."
             exit 1
           fi
-          echo "Container exited non-zero without AUTH_SECRET, as required."
+          if [ "$status" = "124" ]; then
+            echo "The container was still running after 90s. It must exit on a missing secret."
+            exit 1
+          fi
+          echo "Container exited with status $status without AUTH_SECRET, as required."
 
       - name: Confirm an unreachable database fails the build
         # The fail-fast guarantee: migrations run inside the build, so a migration that
         # cannot run must abort docker build rather than ship an un-migrated image.
         run: |
           set -eu
-          if docker build --no-cache --network host \
+          status=0
+          docker build --no-cache --network host \
             --build-arg DATABASE_URL=postgresql://postgres:ci@127.0.0.1:5599/bibletracker2026 \
             --build-arg COOLIFY_BUILD_SECRETS_HASH=ci-fail-check \
-            -t bibletracker2026:ci-should-not-exist . ; then
+            -t bibletracker2026:ci-should-not-exist . > fail-check.log || status=$?
+          if [ "$status" = "0" ]; then
             echo "The build succeeded against an unreachable database. Migrations are not gating it."
             exit 1
           fi
-          echo "Build failed at migrate deploy, as required."
+          # A non-zero status alone proves nothing: a dependency download failure would also
+          # produce one without migrate deploy ever running. Require Prisma's own error.
+          if ! grep -q "P1001" fail-check.log; then
+            echo "The build failed, but not at prisma migrate deploy. Last lines:"
+            tail -30 fail-check.log
+            exit 1
+          fi
+          echo "Build failed at migrate deploy with P1001, as required."
